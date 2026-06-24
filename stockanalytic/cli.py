@@ -40,6 +40,17 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         help="Disable Claude reasoning even if ANTHROPIC_API_KEY is set.",
     )
     p.add_argument(
+        "--no-articles",
+        action="store_true",
+        help="Use headlines only; skip fetching full article text.",
+    )
+    p.add_argument(
+        "--max-articles",
+        type=int,
+        default=3,
+        help="Article bodies to fetch per stock for news analysis (default: 3).",
+    )
+    p.add_argument(
         "--format",
         choices=["console", "markdown", "json"],
         default="console",
@@ -97,6 +108,8 @@ def main(argv: list[str] | None = None) -> int:
             period=args.period,
             max_workers=args.workers,
             use_llm=use_llm,
+            fetch_articles=not args.no_articles,
+            max_articles=args.max_articles,
             progress=progress_status,
         )
 

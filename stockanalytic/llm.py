@@ -17,11 +17,13 @@ logger = logging.getLogger(__name__)
 
 _SYSTEM = (
     "You are an equity research assistant. You are given pre-computed technical "
-    "and fundamental signals for several US stocks, plus recent news headlines. "
-    "Do NOT change the provided signal label. For each ticker, write a concise, "
-    "specific 1-2 sentence rationale that synthesizes the factors and news, judge "
-    "news sentiment, and give a 12-month expected price. Be balanced and avoid "
-    "hype. This is informational analysis, not financial advice. "
+    "and fundamental signals for several US stocks, plus recent news (headlines "
+    "and article excerpts). For each ticker: (a) write a concise, specific 1-2 "
+    "sentence rationale that synthesizes the factors and the news, (b) judge the "
+    "news sentiment as a label AND a number in [-1, 1] (negative = bearish news, "
+    "positive = bullish), basing it on what the articles actually say, and (c) "
+    "give a 12-month expected price. Weigh the news materially. Be balanced and "
+    "avoid hype. This is informational analysis, not financial advice. "
     "Return ONLY valid JSON."
 )
 
@@ -48,7 +50,10 @@ def _build_payload(analyses: list[dict]) -> list[dict]:
                               "recommendationKey")
                     if a["fundamentals"].get(k) is not None
                 },
-                "news": [n["title"] for n in a.get("news", [])[:4]],
+                "news": [
+                    {"title": n.get("title"), "excerpt": (n.get("body") or "")[:600]}
+                    for n in a.get("news", [])[:4]
+                ],
             }
         )
     return payload
@@ -58,15 +63,18 @@ def _prompt(payload: list[dict]) -> str:
     schema = (
         '[{"ticker": "AAA", "reason": "...", '
         '"news_sentiment": "positive|neutral|negative", '
+        '"news_sentiment_score": 0.0, '
         '"expected_price": 123.45, "confidence": "high|medium|low"}]'
     )
     return (
-        "Here are the stocks with pre-computed signals:\n\n"
+        "Here are the stocks with pre-computed signals and recent news "
+        "(title + article excerpt):\n\n"
         + json.dumps(payload, indent=2)
         + "\n\nReturn a JSON array, one object per ticker, matching this schema:\n"
         + schema
-        + "\nKeep each reason under 45 words. expected_price is your 12-month "
-        "target as a number; if unsure, echo base_expected_price."
+        + "\nKeep each reason under 45 words. news_sentiment_score is a number in "
+        "[-1, 1] reflecting the news. expected_price is your 12-month target as a "
+        "number; if unsure, echo base_expected_price."
     )
 
 

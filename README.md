@@ -11,7 +11,14 @@ It combines:
   position, momentum, 52-week range, volume.
 - **Statistics / fundamentals** — P/E (trailing & forward), PEG, ROE, profit
   margin, earnings & revenue growth, debt/equity, analyst price targets.
-- **News** — recent headlines per ticker.
+- **News** — recent headlines per ticker, plus the **full article text** of the
+  top stories (extracted with `trafilatura`, falling back to a lightweight
+  scrape). News sentiment is a **scored input that moves the signal**, not just
+  a footnote:
+  - *Rules-only mode* scores sentiment with a finance keyword lexicon.
+  - *Hybrid mode* has Claude read the article excerpts and return a numeric
+    sentiment, then the (pure) scorer re-runs so the news actually shifts the
+    label and price target.
 - **Signals** — a transparent rules-based score (-100…+100) maps to
   `STRONG BUY → STRONG SELL`. The label is always deterministic and explainable.
 - **Claude reasoning (hybrid mode)** — when an `ANTHROPIC_API_KEY` is present,
@@ -58,6 +65,8 @@ python main.py --no-llm --format markdown
 | `--tickers A,B,C` | – | Custom watchlist (overrides `--universe`). |
 | `--period` | `1y` | History window for indicators (e.g. `6mo`, `2y`). |
 | `--no-llm` | off | Skip Claude reasoning even if a key is set. |
+| `--no-articles` | off | Use headlines only; skip fetching full article text. |
+| `--max-articles N` | `3` | Article bodies to fetch per stock for news analysis. |
 | `--format {console,markdown,json}` | `console` | Primary output. |
 | `--save` | off | Also write markdown + json to `./reports/`. |
 | `--workers N` | `8` | Parallel data-fetch threads. |
@@ -71,8 +80,10 @@ top buy ideas and top sells, each with the reasoning and recent headlines.
 ## How the signal works
 
 `signals.py` scores each stock additively across trend, momentum, valuation,
-profitability, and growth. Every factor records the points it contributed and a
-human-readable detail, so the "why" is never a black box. The expected price
+profitability, growth, **and news sentiment**. Every factor records the points
+it contributed and a human-readable detail, so the "why" is never a black box.
+News sentiment (in -1…+1) contributes up to ±`NEWS_WEIGHT` points (default 14).
+The expected price
 blends the analyst mean target (60%) with a score-implied move (40%), capped to
 a ±25% 12-month band; in hybrid mode Claude may refine it.
 
@@ -95,8 +106,9 @@ stockanalytic/
   config.py       # env / .env settings (API key, model)
   universe.py     # pick & rank the stock universe
   data.py         # yfinance: history, fundamentals, news
+  news.py         # full-article fetch + keyword sentiment
   indicators.py   # technical indicators (pure, unit-tested)
-  signals.py      # rules-based scoring -> buy/sell label + target
+  signals.py      # rules-based scoring (incl. news) -> buy/sell label + target
   llm.py          # Claude enrichment (reasons, sentiment, target)
   analyze.py      # orchestration (threaded fetch + ranking)
   report.py       # rich console + markdown + json rendering

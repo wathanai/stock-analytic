@@ -9,6 +9,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 
+# Max points (+/-) the news-sentiment factor can contribute to the score.
+NEWS_WEIGHT = 14
+
+
 @dataclass
 class Factor:
     name: str
@@ -57,8 +61,16 @@ def _num(value) -> float | None:
         return None
 
 
-def score_stock(features: dict, fundamentals: dict) -> SignalResult:
-    """Combine technical features and fundamentals into a signal."""
+def score_stock(
+    features: dict, fundamentals: dict, news_sentiment: float | None = None
+) -> SignalResult:
+    """Combine technical features, fundamentals, and news into a signal.
+
+    ``news_sentiment`` is an optional value in [-1, 1] (negative = bearish news,
+    positive = bullish). It contributes a weighted factor so headlines actually
+    move the label/target, not just the narrative. ``None`` means "no news
+    signal" and contributes nothing.
+    """
     factors: list[Factor] = []
 
     def add(name: str, points: float, detail: str) -> None:
@@ -176,6 +188,14 @@ def score_stock(features: dict, fundamentals: dict) -> SignalResult:
         add("rev_growth", 4, f"Revenue growing ({rev_growth * 100:.0f}% YoY)")
     if debt_to_equity is not None and debt_to_equity > 200:
         add("leverage", -4, f"High debt/equity ({debt_to_equity:.0f}%)")
+
+    # --- News sentiment ---
+    if news_sentiment is not None:
+        s = max(-1.0, min(1.0, float(news_sentiment)))
+        points = round(s * NEWS_WEIGHT)
+        if points:
+            mood = "Positive" if points > 0 else "Negative"
+            add("news", points, f"{mood} recent-news sentiment ({s:+.2f})")
 
     score = max(-100.0, min(100.0, sum(f.points for f in factors)))
     result = SignalResult(score=round(score, 1), label=_label_for(score), factors=factors)
